@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>Zero-Copy Julia Arrays in R with jlview</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Zero-Copy Julia Arrays in R with
+jlview</h1>
+
+
+
+<div id="introduction" class="section level2">
+<h2>Introduction</h2>
+<p>When working with Julia arrays from R via JuliaCall, every transfer
+copies data. For a 50,000 x 25,000 Float64 matrix (~9.3 GB), that means
+allocating 9.3 GB on the R side and spending seconds on the copy. If you
+are iterating on exploratory analysis or building a pipeline that
+shuttles arrays back and forth, those copies add up fast.</p>
+<p><strong>jlview</strong> eliminates that overhead using R’s ALTREP
+(Alternative Representations) framework. Instead of copying,
+<code>jlview()</code> returns a lightweight R vector whose data pointer
+points directly into Julia’s memory. R operations like
+<code>sum()</code>, subsetting, and <code>colMeans()</code> read from
+Julia’s buffer with zero additional allocation.</p>
+<table>
+<thead>
+<tr class="header">
+<th></th>
+<th>Latency</th>
+<th>R Memory</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>jlview (zero-copy)</strong></td>
+<td>38 ms</td>
+<td>0 MB</td>
+</tr>
+<tr class="even">
+<td><strong>copy (collect)</strong></td>
+<td>2.7 s</td>
+<td>9.3 GB</td>
+</tr>
+<tr class="odd">
+<td><strong>Improvement</strong></td>
+<td><strong>72x faster</strong></td>
+<td><strong>100% less</strong></td>
+</tr>
+</tbody>
+</table>
+<p><em>Benchmark: 50K x 25K Float64 matrix (9.3 GB)</em></p>
+</div>
+<div id="getting-started" class="section level2">
+<h2>Getting Started</h2>
+<p>Install jlview from GitHub:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># install.packages(&quot;remotes&quot;)</span></span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>remotes<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">&quot;tanaylab/jlview&quot;</span>)</span></code></pre></div>
+<p>Before using jlview, initialize the Julia runtime via JuliaCall:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">library</span>(jlview)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_setup</span>()</span></code></pre></div>
+<p>The <code>julia_setup()</code> call is required once per R session.
+jlview will automatically load its Julia-side support module when you
+first call <code>jlview()</code>.</p>
+</div>
+<div id="dense-arrays" class="section level2">
+<h2>Dense Arrays</h2>
+<div id="vectors" class="section level3">
+<h3>Vectors</h3>
+<p>Create a Julia vector and wrap it in an ALTREP view:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&quot;v = randn(100_000)&quot;</span>)</span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">jlview</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;v&quot;</span>))</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a></span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a><span class="fu">length</span>(x) <span class="co"># 100000</span></span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a><span class="fu">sum</span>(x) <span class="co"># computed directly from Julia memory</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>x[<span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>] <span class="co"># subsetting works as usual</span></span></code></pre></div>
+</div>
+<div id="matrices" class="section level3">
+<h3>Matrices</h3>
+<p>Two-dimensional Julia arrays become R matrices with proper
+dimensions:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&quot;M = randn(1000, 500)&quot;</span>)</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>m <span class="ot">&lt;-</span> <span class="fu">jlview</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;M&quot;</span>))</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a></span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="fu">dim</span>(m) <span class="co"># [1] 1000  500</span></span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>m[<span class="dv">1</span><span class="sc">:</span><span class="dv">3</span>, <span class="dv">1</span><span class="sc">:</span><span class="dv">3</span>] <span class="co"># subset rows and columns</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a><span class="fu">colSums</span>(m) <span class="co"># column sums, no copy</span></span></code></pre></div>
+</div>
+<div id="verifying-zero-copy" class="section level3">
+<h3>Verifying Zero-Copy</h3>
+<p>You can confirm that no R-side allocation occurred by checking
+<code>is.altrep()</code>:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="fu">.Internal</span>(<span class="fu">inspect</span>(x))</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a><span class="co"># Should show ALTREP wrapper, not a materialized REALSXP</span></span></code></pre></div>
+</div>
+</div>
+<div id="type-handling" class="section level2">
+<h2>Type Handling</h2>
+<p>jlview supports the following Julia element types:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Julia type</th>
+<th>R type</th>
+<th>Strategy</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Float64</code></td>
+<td><code>numeric</code></td>
+<td>Direct zero-copy</td>
+</tr>
+<tr class="even">
+<td><code>Int32</code></td>
+<td><code>integer</code></td>
+<td>Direct zero-copy</td>
+</tr>
+<tr class="odd">
+<td><code>Float32</code></td>
+<td><code>numeric</code></td>
+<td>Convert to Float64 in Julia, then zero-copy</td>
+</tr>
+<tr class="even">
+<td><code>Int64</code></td>
+<td><code>numeric</code></td>
+<td>Convert to Float64 in Julia, then zero-copy</td>
+</tr>
+<tr class="odd">
+<td><code>Int16</code></td>
+<td><code>integer</code></td>
+<td>Convert to Int32 in Julia, then zero-copy</td>
+</tr>
+<tr class="even">
+<td><code>UInt8</code></td>
+<td><code>integer</code></td>
+<td>Convert to Int32 in Julia, then zero-copy</td>
+</tr>
+<tr class="odd">
+<td><code>Bool</code></td>
+<td><code>logical</code></td>
+<td>Full copy (layout incompatible)</td>
+</tr>
+<tr class="even">
+<td><code>String[]</code></td>
+<td><code>character</code></td>
+<td>Full copy (layout incompatible)</td>
+</tr>
+</tbody>
+</table>
+<p>The conversion strategy is deliberate. Types like Float32 and Int64
+do not have a direct R counterpart with matching memory layout. jlview
+converts them once on the Julia side into a layout-compatible type
+(Float64 or Int32), pins the converted array, and then creates a
+zero-copy view of that. The one-time conversion cost is small compared
+to copying across runtimes.</p>
+<p>For Bool and String arrays, the memory layouts are fundamentally
+incompatible (Julia Bool is 1 byte, R logical is 4 bytes; Julia strings
+are GC-managed objects). These fall back to JuliaCall’s standard copy
+path, and <code>jlview()</code> will emit a warning.</p>
+</div>
+<div id="named-arrays" class="section level2">
+<h2>Named Arrays</h2>
+<p>Julia’s NamedArrays package provides named dimensions. jlview has
+dedicated functions that preserve these names without triggering ALTREP
+materialization.</p>
+<div id="named-vectors" class="section level3">
+<h3>Named Vectors</h3>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&quot;using NamedArrays&quot;</span>)</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&#39;nv = NamedArray([10.0, 20.0, 30.0], ([&quot;a&quot;, &quot;b&quot;, &quot;c&quot;],))&#39;</span>)</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">jlview_named_vector</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;nv&quot;</span>))</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a><span class="fu">names</span>(x) <span class="co"># [1] &quot;a&quot; &quot;b&quot; &quot;c&quot;</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>x[<span class="st">&quot;b&quot;</span>] <span class="co"># 20, still zero-copy for the data</span></span></code></pre></div>
+</div>
+<div id="named-matrices" class="section level3">
+<h3>Named Matrices</h3>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&#39;nm = NamedArray(randn(3, 2), ([&quot;r1&quot;,&quot;r2&quot;,&quot;r3&quot;], [&quot;c1&quot;,&quot;c2&quot;]))&#39;</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>m <span class="ot">&lt;-</span> <span class="fu">jlview_named_matrix</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;nm&quot;</span>))</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="fu">rownames</span>(m) <span class="co"># [1] &quot;r1&quot; &quot;r2&quot; &quot;r3&quot;</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="fu">colnames</span>(m) <span class="co"># [1] &quot;c1&quot; &quot;c2&quot;</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>m[<span class="st">&quot;r1&quot;</span>, <span class="st">&quot;c2&quot;</span>]</span></code></pre></div>
+<p>Names are attached atomically during ALTREP construction. This is
+important because setting <code>names()</code> or
+<code>dimnames()</code> on an existing ALTREP vector would normally
+trigger materialization (a full copy), defeating the purpose. By passing
+names through <code>jlview(..., names = ...)</code> or
+<code>jlview(..., dimnames = ...)</code>, the names are set on the
+ALTREP object before R ever inspects the data.</p>
+</div>
+</div>
+<div id="sparse-matrices" class="section level2">
+<h2>Sparse Matrices</h2>
+<p>Julia’s <code>SparseMatrixCSC</code> maps naturally to R’s
+<code>dgCMatrix</code> from the Matrix package.
+<code>jlview_sparse()</code> constructs a dgCMatrix where the nonzero
+values (<code>x</code> slot) are backed by a zero-copy ALTREP view of
+Julia’s <code>nzval</code> array.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&quot;using SparseArrays&quot;</span>)</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>JuliaCall<span class="sc">::</span><span class="fu">julia_command</span>(<span class="st">&quot;sp = sprand(Float64, 10000, 5000, 0.01)&quot;</span>)</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>s <span class="ot">&lt;-</span> <span class="fu">jlview_sparse</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;sp&quot;</span>))</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="fu">class</span>(s) <span class="co"># [1] &quot;dgCMatrix&quot;</span></span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="fu">dim</span>(s) <span class="co"># [1] 10000  5000</span></span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a>Matrix<span class="sc">::</span><span class="fu">nnzero</span>(s)</span></code></pre></div>
+<p>The row indices (<code>i</code> slot) and column pointers
+(<code>p</code> slot) require a 1-to-0 index shift (Julia is 1-based,
+dgCMatrix is 0-based). These are copied and shifted in Julia before
+being returned to R as plain integer vectors.</p>
+</div>
+<div id="memory-management" class="section level2">
+<h2>Memory Management</h2>
+<p>jlview pins Julia arrays in a global dictionary to prevent Julia’s
+garbage collector from reclaiming them while R holds a reference. This
+means Julia memory is held as long as the R ALTREP object exists.</p>
+<div id="three-layer-defense" class="section level3">
+<h3>Three-Layer Defense</h3>
+<ol style="list-style-type: decimal">
+<li><p><strong>Pinning dictionary</strong> – Each array is stored in
+<code>JlviewSupport.PINNED</code> with a unique ID. The C finalizer on
+the R ALTREP object calls <code>unpin()</code> when R garbage-collects
+the wrapper.</p></li>
+<li><p><strong>GC pressure tracking</strong> – jlview tracks total
+pinned bytes and reports them to R via
+<code>R_AdjustExternalMemory()</code>. When pinned memory exceeds a
+threshold (default 10 GB), jlview forces an R <code>gc()</code> to
+reclaim stale ALTREP objects.</p></li>
+<li><p><strong>Explicit release</strong> – For tight control, call
+<code>jlview_release()</code> to immediately unpin the array without
+waiting for R’s GC.</p></li>
+</ol>
+</div>
+<div id="explicit-release" class="section level3">
+<h3>Explicit Release</h3>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>m <span class="ot">&lt;-</span> <span class="fu">jlview</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;randn(10000, 1000)&quot;</span>))</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="co"># ... use m ...</span></span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="fu">jlview_release</span>(m)</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a><span class="co"># m is now invalid; accessing it will error</span></span></code></pre></div>
+</div>
+<div id="scoped-release" class="section level3">
+<h3>Scoped Release</h3>
+<p><code>with_jlview()</code> guarantees release even if an error
+occurs:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>result <span class="ot">&lt;-</span> <span class="fu">with_jlview</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;randn(100000)&quot;</span>), {</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>    <span class="fu">c</span>(<span class="fu">mean</span>(.x), <span class="fu">sd</span>(.x))</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>})</span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co"># .x is automatically released here, result is a plain R vector</span></span></code></pre></div>
+</div>
+<div id="tuning-gc-pressure" class="section level3">
+<h3>Tuning GC Pressure</h3>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="co"># Check current state</span></span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="fu">jlview_gc_pressure</span>()</span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a><span class="co"># $pinned_bytes</span></span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a><span class="co"># [1] 80000000</span></span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a><span class="co"># $threshold</span></span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a><span class="co"># [1] 10737418240</span></span>
+<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a></span>
+<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a><span class="co"># Lower the threshold to 500 MB</span></span>
+<span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a><span class="fu">jlview_set_gc_threshold</span>(<span class="fl">500e6</span>)</span></code></pre></div>
+</div>
+</div>
+<div id="copy-on-write-semantics" class="section level2">
+<h2>Copy-on-Write Semantics</h2>
+<p>jlview objects follow R’s standard copy-on-write (COW) semantics.
+Read operations (subsetting, aggregation, printing) are zero-copy. Write
+operations trigger materialization: R allocates a fresh buffer, copies
+the data from Julia, and the ALTREP wrapper is replaced by a standard R
+vector.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">jlview</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;collect(1.0:5.0)&quot;</span>))</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>y <span class="ot">&lt;-</span> x <span class="co"># y and x share Julia memory, no copy</span></span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="fu">sum</span>(y) <span class="co"># zero-copy read</span></span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a></span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>y[<span class="dv">1</span>] <span class="ot">&lt;-</span> <span class="fl">999.0</span> <span class="co"># WRITE: triggers materialization</span></span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a><span class="co"># y is now a standard R numeric vector (copy of Julia data, modified)</span></span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a><span class="co"># x still points to Julia memory, unchanged</span></span></code></pre></div>
+<p>This is identical to how R treats any shared vector – jlview does not
+introduce new semantics. The only difference is that before
+materialization, the backing store is Julia memory instead of R
+memory.</p>
+</div>
+<div id="serialization" class="section level2">
+<h2>Serialization</h2>
+<p>jlview objects can be saved with <code>saveRDS()</code> and restored
+with <code>readRDS()</code>. On save, the data is materialized into a
+standard R vector (since Julia memory cannot be serialized). On load,
+you get back a regular R vector.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>x <span class="ot">&lt;-</span> <span class="fu">jlview</span>(JuliaCall<span class="sc">::</span><span class="fu">julia_eval</span>(<span class="st">&quot;randn(1000)&quot;</span>))</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="fu">saveRDS</span>(x, <span class="st">&quot;my_vector.rds&quot;</span>)</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a></span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a><span class="co"># In a new session (no Julia needed):</span></span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a>y <span class="ot">&lt;-</span> <span class="fu">readRDS</span>(<span class="st">&quot;my_vector.rds&quot;</span>)</span>
+<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a><span class="fu">class</span>(y) <span class="co"># &quot;numeric&quot; -- a plain R vector</span></span></code></pre></div>
+<p>This means serialization always works correctly, but the zero-copy
+property is not preserved across save/load cycles.</p>
+</div>
+<div id="known-limitations" class="section level2">
+<h2>Known Limitations</h2>
+<ul>
+<li><p><strong><code>NA_integer_</code> collision</strong> – R uses
+<code>INT_MIN</code> (-2147483648) to represent
+<code>NA_integer_</code>. If a Julia Int32 array contains this exact
+value, R will interpret it as NA. There is no workaround short of
+avoiding this sentinel value in Julia integer arrays.</p></li>
+<li><p><strong>Int64 precision loss</strong> – Julia Int64 values
+outside the range +/-(2^53 - 1) lose precision when converted to
+Float64. jlview emits a warning if this is detected, but the conversion
+still proceeds.</p></li>
+<li><p><strong>Bool and String always copy</strong> – Julia’s
+<code>Bool</code> (1 byte) is incompatible with R’s <code>logical</code>
+(4 bytes), and Julia strings are GC-managed objects with no contiguous
+memory layout that R can point to. These types always fall back to a
+full copy via JuliaCall.</p></li>
+<li><p><strong>Write-back not supported</strong> – Modifications to
+jlview objects do not propagate back to Julia. Writes trigger R’s
+copy-on-write, producing an independent R vector.</p></li>
+<li><p><strong>Single-session lifetime</strong> – jlview objects are
+tied to the Julia runtime in the current R session. They cannot be
+shared across processes or serialized without materialization.</p></li>
+</ul>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
